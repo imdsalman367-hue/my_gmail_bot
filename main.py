@@ -8,9 +8,6 @@ CHANNEL_USERNAME = "@ZISANEARNINGZONE"
 CHANNEL_LINK = "https://t.me/ZISANEARNINGZONE"
 ADMIN_USERNAME = "ZISANvv"
 
-# আপনার টেলিগ্রাম আইডি (অ্যাডমিন কমান্ড ব্যবহারের অনুমতি দিতে)
-ADMIN_ID = 0  # আপনার নিউমেরিক টেলিগ্রাম আইডি জানা না থাকলেও সমস্যা নেই
-
 GMAIL_SALE_PRICE = 15.0  # জিমেইল বিক্রির দাম
 GMAIL_BUY_PRICE = 20.0   # জিমেইল কেনার দাম
 MIN_WITHDRAW = 110.0     # সর্বনিম্ন উত্তোলন
@@ -99,38 +96,52 @@ def main_menu():
 
 # ==================== HANDLERS ====================
 
-# 👑 ADMIN COMMAND: BROADCAST MESSAGE (/send)
-@bot.message_handler(commands=['send'])
-def broadcast_message(message):
-    # ইউজারনেম দিয়ে অ্যাডমিন চেক
+# 👑 ADMIN BROADCAST SYSTEM ( Text, Image, Voice, Video)
+@bot.message_handler(commands=['send'], content_types=['text', 'photo', 'voice', 'video'])
+def broadcast_all_types(message):
     if message.from_user.username and message.from_user.username.lower() == ADMIN_USERNAME.lower():
-        text_to_send = message.text.replace("/send", "").strip()
-        
-        if not text_to_send:
-            bot.reply_to(message, "❌ কীভাবে ব্যবহার করবেন:\n`/send আপনার বার্তাটি লিখুন`", parse_mode="Markdown")
+        all_users = get_all_users()
+        if not all_users:
+            bot.reply_to(message, "❌ ডাটাবেজে কোনো ইউজার পাওয়া যায়নি।")
             return
 
-        all_users = get_all_users()
         success_count = 0
         failed_count = 0
-
-        status_msg = bot.send_message(message.chat.id, f"⏳ মেসেজ পাঠানো শুরু হচ্ছে... মোট ইউজার: {len(all_users)}")
+        status_msg = bot.send_message(message.chat.id, f"⏳ ব্রডকাস্ট শুরু হচ্ছে... মোট ইউজার: {len(all_users)}")
 
         for u_id in all_users:
             try:
-                bot.send_message(u_id, f"📢 **অফিশিয়াল নোটিশ:**\n\n{text_to_send}", parse_mode="Markdown")
+                # যদি টেক্সট মেসেজ হয়
+                if message.content_type == 'text':
+                    msg_text = message.text.replace("/send", "").strip()
+                    if msg_text:
+                        bot.send_message(u_id, f"📢 **অফিশিয়াল নোটিশ:**\n\n{msg_text}", parse_mode="Markdown")
+                
+                # যদি ফটো/ছবি হয়
+                elif message.content_type == 'photo':
+                    caption = (message.caption or "").replace("/send", "").strip()
+                    bot.send_photo(u_id, message.photo[-1].file_id, caption=f"📢 **অফিশিয়াল নোটিশ:**\n\n{caption}" if caption else None)
+
+                # যদি ভিডিও হয়
+                elif message.content_type == 'video':
+                    caption = (message.caption or "").replace("/send", "").strip()
+                    bot.send_video(u_id, message.video.file_id, caption=f"📢 **অফিশিয়াল নোটিশ:**\n\n{caption}" if caption else None)
+
+                # যদি ভয়েস মেসেজ হয়
+                elif message.content_type == 'voice':
+                    bot.send_voice(u_id, message.voice.file_id)
+
                 success_count += 1
             except Exception:
                 failed_count += 1
 
         bot.edit_message_text(
-            f"✅ **মেসেজ পাঠানো সম্পন্ন হয়েছে!**\n\n"
+            f"✅ **ব্রডকাস্ট সম্পন্ন হয়েছে!**\n\n"
             f"• মোট ইউজার: {len(all_users)}\n"
             f"• সফলভাবে গেছে: {success_count} জন\n"
-            f"• ব্যর্থ (বট ব্লক করেছে): {failed_count} জন",
+            f"• ব্যর্থ: {failed_count} জন",
             chat_id=message.chat.id,
-            message_id=status_msg.message_id,
-            parse_mode="Markdown"
+            message_id=status_msg.message_id
         )
     else:
         bot.reply_to(message, "❌ আপনি এই কমান্ড ব্যবহার করার অধিকারী নন।")
@@ -287,37 +298,25 @@ def receive_gmail(message):
     else:
         bot.send_message(message.chat.id, "❌ ভুল ফরম্যাট! সঠিকভাবে `Email:Password:RecoveryEmail` এভাবে দিন।")
 
-# ৫. Gmail Buy Button & Logic
+# ৫. Gmail Buy Button (নূতন সিস্টেম: সরাসরি Help এ পাঠাবে)
 @bot.message_handler(func=lambda m: m.text == "🛒 Gmail Buy")
 def gmail_buy(message):
     if not check_join(message.from_user.id):
         start_cmd(message)
         return
     
-    user_id = message.from_user.id
-    balance, _ = get_user(user_id)
+    buy_info = (
+        "🛒 **জিমেইল ক্রয় সংক্রান্ত তথ্য**\n\n"
+        "• ১টি জিমেইলের দাম: **২০.০ টাকা**\n\n"
+        "আপনি যদি জিমেইল কিনতে চান, তবে দয়া করে আমাদের **Help** অপশনে গিয়ে সরাসরি অ্যাডমিনের সাথে যোগাযোগ করুন।\n\n"
+        "📩 আগামী **২৪ ঘণ্টার মধ্যে** আপনাকে রিপ্লাই দেওয়া হবে।"
+    )
     
-    if balance < GMAIL_BUY_PRICE:
-        bot.send_message(message.chat.id, f"❌ আপনার অ্যাকাউন্টে পর্যাপ্ত টাকা নেই!\nএকটি জিমেইল কিনতে **{GMAIL_BUY_PRICE} টাকা** লাগবে। আপনার আছে: {balance:.2f} টাকা।")
-        return
-        
-    conn = sqlite3.connect("bot_database.db")
-    cursor = conn.cursor()
-    cursor.execute("SELECT id, gmail_info FROM gmail_stock LIMIT 1")
-    row = cursor.fetchone()
+    markup = types.InlineKeyboardMarkup()
+    admin_btn = types.InlineKeyboardButton("💬 Contact Admin (Help)", url=f"https://t.me/{ADMIN_USERNAME}")
+    markup.add(admin_btn)
     
-    if row:
-        gmail_id, gmail_info = row
-        cursor.execute("DELETE FROM gmail_stock WHERE id = ?", (gmail_id,))
-        conn.commit()
-        conn.close()
-        
-        update_balance(user_id, -GMAIL_BUY_PRICE)
-        
-        bot.send_message(message.chat.id, f"🎉 **জিমেইল কেনা সফল হয়েছে!**\n\nআপনার জিমেইল তথ্য:\n`{gmail_info}`", parse_mode="Markdown")
-    else:
-        conn.close()
-        bot.send_message(message.chat.id, "😔 দুঃখিত, এই মুহূর্তে স্টকে কোনো জিমেইল নেই! কিছু সময় পর চেষ্টা করুন।")
+    bot.send_message(message.chat.id, buy_info, reply_markup=markup, parse_mode="Markdown")
 
 # ৬. Help Button
 @bot.message_handler(func=lambda m: m.text == "🆘 Help")
@@ -327,7 +326,7 @@ def help_menu(message):
         return
     
     help_text = f"🆘 **সাহায্য ও সাপোর্ট**\n\n" \
-                f"আপনার যেকোনো সমস্যা বা প্রশ্নের জন্য সরাসরি অ্যাডমিনের সাথে যোগাযোগ করুন।"
+                f"আপনার যেকোনো সমস্যা বা প্রশ্নের জন্য সরাসরি অ্যাডমিনের সাথে যোগাযোগ করুন। আগামী ২৪ ঘণ্টার মধ্যে রিপ্লাই দেওয়া হবে।"
                 
     markup = types.InlineKeyboardMarkup()
     admin_btn = types.InlineKeyboardButton("💬 Contact Admin", url=f"https://t.me/{ADMIN_USERNAME}") 
