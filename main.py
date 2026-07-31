@@ -8,7 +8,8 @@ CHANNEL_USERNAME = "@ZISANEARNINGZONE"
 CHANNEL_LINK = "https://t.me/ZISANEARNINGZONE"
 ADMIN_USERNAME = "ZISANvv"
 
-ADMIN_ID = 0  # ডামি আইডি
+# আপনার টেলিগ্রাম আইডি (অ্যাডমিন কমান্ড ব্যবহারের অনুমতি দিতে)
+ADMIN_ID = 0  # আপনার নিউমেরিক টেলিগ্রাম আইডি জানা না থাকলেও সমস্যা নেই
 
 GMAIL_SALE_PRICE = 15.0  # জিমেইল বিক্রির দাম
 GMAIL_BUY_PRICE = 20.0   # জিমেইল কেনার দাম
@@ -76,6 +77,15 @@ def set_nagad(user_id, number):
     conn.commit()
     conn.close()
 
+def get_all_users():
+    """সব ইউজারের আইডি ফেরত দেওয়ার ফাংশন"""
+    conn = sqlite3.connect("bot_database.db")
+    cursor = conn.cursor()
+    cursor.execute("SELECT user_id FROM users")
+    users = cursor.fetchall()
+    conn.close()
+    return [user[0] for user in users]
+
 # ==================== MAIN KEYBOARD ====================
 def main_menu():
     markup = types.ReplyKeyboardMarkup(row_width=2, resize_keyboard=True)
@@ -88,6 +98,42 @@ def main_menu():
     return markup
 
 # ==================== HANDLERS ====================
+
+# 👑 ADMIN COMMAND: BROADCAST MESSAGE (/send)
+@bot.message_handler(commands=['send'])
+def broadcast_message(message):
+    # ইউজারনেম দিয়ে অ্যাডমিন চেক
+    if message.from_user.username and message.from_user.username.lower() == ADMIN_USERNAME.lower():
+        text_to_send = message.text.replace("/send", "").strip()
+        
+        if not text_to_send:
+            bot.reply_to(message, "❌ কীভাবে ব্যবহার করবেন:\n`/send আপনার বার্তাটি লিখুন`", parse_mode="Markdown")
+            return
+
+        all_users = get_all_users()
+        success_count = 0
+        failed_count = 0
+
+        status_msg = bot.send_message(message.chat.id, f"⏳ মেসেজ পাঠানো শুরু হচ্ছে... মোট ইউজার: {len(all_users)}")
+
+        for u_id in all_users:
+            try:
+                bot.send_message(u_id, f"📢 **অফিশিয়াল নোটিশ:**\n\n{text_to_send}", parse_mode="Markdown")
+                success_count += 1
+            except Exception:
+                failed_count += 1
+
+        bot.edit_message_text(
+            f"✅ **মেসেজ পাঠানো সম্পন্ন হয়েছে!**\n\n"
+            f"• মোট ইউজার: {len(all_users)}\n"
+            f"• সফলভাবে গেছে: {success_count} জন\n"
+            f"• ব্যর্থ (বট ব্লক করেছে): {failed_count} জন",
+            chat_id=message.chat.id,
+            message_id=status_msg.message_id,
+            parse_mode="Markdown"
+        )
+    else:
+        bot.reply_to(message, "❌ আপনি এই কমান্ড ব্যবহার করার অধিকারী নন।")
 
 # ১. /start এবং চ্যানেল ভেরিফিকেশন
 @bot.message_handler(commands=['start'])
