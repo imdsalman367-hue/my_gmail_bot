@@ -1,4 +1,5 @@
 import sqlite3
+import time
 import telebot
 from telebot import types
 
@@ -8,17 +9,17 @@ CHANNEL_USERNAME = "@ZISANEARNINGZONE"
 CHANNEL_LINK = "https://t.me/ZISANEARNINGZONE"
 ADMIN_USERNAME = "ZISANvv"
 
-GMAIL_SALE_PRICE = 15.0  # জিমেইল বিক্রির দাম
-GMAIL_BUY_PRICE = 20.0   # জিমেইল কেনার দাম
-MIN_WITHDRAW = 110.0     # সর্বনিম্ন উত্তোলন
-WITHDRAW_CHARGE = 10.0   # উত্তোলন চার্জ
+GMAIL_SALE_PRICE = 15.0  
+GMAIL_BUY_PRICE = 20.0   
+MIN_WITHDRAW = 110.0     
+WITHDRAW_CHARGE = 10.0   
 
 bot = telebot.TeleBot(BOT_TOKEN)
 
-# ==================== DATABASE SETUP ====================
+# ==================== SAFE DATABASE SETUP ====================
 def init_db():
     try:
-        conn = sqlite3.connect("bot_database.db", timeout=10)
+        conn = sqlite3.connect("bot_database.db", timeout=30)
         cursor = conn.cursor()
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS users (
@@ -52,7 +53,7 @@ def check_join(user_id):
 
 def get_user(user_id):
     try:
-        conn = sqlite3.connect("bot_database.db", timeout=10)
+        conn = sqlite3.connect("bot_database.db", timeout=30)
         cursor = conn.cursor()
         cursor.execute("SELECT balance, nagad_number FROM users WHERE user_id = ?", (user_id,))
         row = cursor.fetchone()
@@ -67,7 +68,7 @@ def get_user(user_id):
 
 def update_balance(user_id, amount):
     try:
-        conn = sqlite3.connect("bot_database.db", timeout=10)
+        conn = sqlite3.connect("bot_database.db", timeout=30)
         cursor = conn.cursor()
         cursor.execute("UPDATE users SET balance = balance + ? WHERE user_id = ?", (amount, user_id))
         conn.commit()
@@ -77,7 +78,7 @@ def update_balance(user_id, amount):
 
 def set_nagad(user_id, number):
     try:
-        conn = sqlite3.connect("bot_database.db", timeout=10)
+        conn = sqlite3.connect("bot_database.db", timeout=30)
         cursor = conn.cursor()
         cursor.execute("UPDATE users SET nagad_number = ? WHERE user_id = ?", (number, user_id))
         conn.commit()
@@ -87,7 +88,7 @@ def set_nagad(user_id, number):
 
 def get_all_users():
     try:
-        conn = sqlite3.connect("bot_database.db", timeout=10)
+        conn = sqlite3.connect("bot_database.db", timeout=30)
         cursor = conn.cursor()
         cursor.execute("SELECT user_id FROM users")
         users = cursor.fetchall()
@@ -109,68 +110,81 @@ def main_menu():
 
 # ==================== HANDLERS ====================
 
-# 👑 100% SAFE & CRASH-PROOF BROADCAST SYSTEM (/send)
-@bot.message_handler(commands=['send'], content_types=['text', 'photo', 'voice', 'video'])
-def broadcast_all_types(message):
+@bot.message_handler(content_types=['text', 'photo', 'voice', 'video'])
+def handle_incoming_messages(message):
     try:
-        if message.from_user.username and message.from_user.username.lower() == ADMIN_USERNAME.lower():
-            all_users = get_all_users()
-            if not all_users:
-                bot.reply_to(message, "❌ ডাটাবেজে কোনো ইউজার পাওয়া যায়নি।")
+        text_content = message.text or message.caption or ""
+        
+        # ব্রডকাস্ট সিস্টেম (/send)
+        if "/send" in text_content:
+            if message.from_user.username and message.from_user.username.lower() == ADMIN_USERNAME.lower():
+                all_users = get_all_users()
+                if not all_users:
+                    bot.reply_to(message, "❌ ডাটাবেজে কোনো ইউজার পাওয়া যায়নি।")
+                    return
+
+                success_count = 0
+                failed_count = 0
+                status_msg = bot.send_message(message.chat.id, f"⏳ ব্রডকাস্ট শুরু হচ্ছে... মোট ইউজার: {len(all_users)}")
+
+                clean_text = text_content.replace("/send", "").strip()
+
+                for u_id in all_users:
+                    try:
+                        if message.content_type == 'text':
+                            if clean_text:
+                                bot.send_message(u_id, f"📢 **অফিশিয়াল নোটিশ:**\n\n{clean_text}", parse_mode="Markdown")
+                            else:
+                                bot.send_message(u_id, "📢 **অফিশিয়াল নোটিশ**", parse_mode="Markdown")
+                        
+                        elif message.content_type == 'photo':
+                            photo_id = message.photo[-1].file_id
+                            final_caption = f"📢 **অফিশিয়াল নোটিশ:**\n\n{clean_text}" if clean_text else "📢 **অফিশিয়াল নোটিশ**"
+                            bot.send_photo(u_id, photo_id, caption=final_caption, parse_mode="Markdown")
+
+                        elif message.content_type == 'video':
+                            video_id = message.video.file_id
+                            final_caption = f"📢 **অফিশিয়াল নোটিশ:**\n\n{clean_text}" if clean_text else "📢 **অফিশিয়াল নোটিশ**"
+                            bot.send_video(u_id, video_id, caption=final_caption, parse_mode="Markdown")
+
+                        elif message.content_type == 'voice':
+                            bot.send_voice(u_id, message.voice.file_id)
+
+                        success_count += 1
+                        time.sleep(0.05) # টেলিগ্রাম ফ্লাড লিমিট এড়াতে সামান্য বিরতি
+                    except Exception:
+                        failed_count += 1
+
+                bot.edit_message_text(
+                    f"✅ **ব্রডকাস্ট সম্পন্ন হয়েছে!**\n\n"
+                    f"• মোট ইউজার: {len(all_users)}\n"
+                    f"• সফলভাবে গেছে: {success_count} জন\n"
+                    f"• ব্যর্থ/ব্লকড: {failed_count} জন",
+                    chat_id=message.chat.id,
+                    message_id=status_msg.message_id
+                )
+                return
+            else:
+                bot.reply_to(message, "❌ আপনি এই কমান্ড ব্যবহার করার অধিকারী নন।")
                 return
 
-            success_count = 0
-            failed_count = 0
-            status_msg = bot.send_message(message.chat.id, f"⏳ ব্রডকাস্ট শুরু হচ্ছে... মোট ইউজার: {len(all_users)}")
+        # সাধারণ মেসেজ বা বাটন হ্যান্ডলিং
+        if message.text == "/start":
+            start_cmd(message)
+        elif message.text == "💰 My Balance":
+            show_balance(message)
+        elif message.text == "💳 Withdraw":
+            withdraw_menu(message)
+        elif message.text == "📥 Gmail Sale":
+            gmail_sale(message)
+        elif message.text == "🛒 Gmail Buy":
+            gmail_buy(message)
+        elif message.text == "🆘 Help":
+            help_menu(message)
 
-            for u_id in all_users:
-                try:
-                    if message.content_type == 'text':
-                        msg_text = message.text.replace("/send", "").strip()
-                        if msg_text:
-                            bot.send_message(u_id, f"📢 **অফিশিয়াল নোটিশ:**\n\n{msg_text}", parse_mode="Markdown")
-                    
-                    elif message.content_type == 'photo':
-                        caption = (message.caption or "").replace("/send", "").strip()
-                        bot.send_photo(
-                            u_id, 
-                            message.photo[-1].file_id, 
-                            caption=f"📢 **অফিশিয়াল নোটিশ:**\n\n{caption}" if caption else "📢 **অফিশিয়াল নোটিশ**",
-                            parse_mode="Markdown"
-                        )
-
-                    elif message.content_type == 'video':
-                        caption = (message.caption or "").replace("/send", "").strip()
-                        bot.send_video(
-                            u_id, 
-                            message.video.file_id, 
-                            caption=f"📢 **অফিশিয়াল নোটিশ:**\n\n{caption}" if caption else "📢 **অফিশিয়াল নোটিশ**",
-                            parse_mode="Markdown"
-                        )
-
-                    elif message.content_type == 'voice':
-                        bot.send_voice(u_id, message.voice.file_id)
-
-                    success_count += 1
-                except Exception:
-                    # ইউজার বট ব্লক করলে বা চ্যাট ডিলিট করলে কোড ক্রাশ না করে এখানে ধরবে এবং ফেইল কাউন্ট করবে
-                    failed_count += 1
-
-            bot.edit_message_text(
-                f"✅ **ব্রডকাস্ট সম্পন্ন হয়েছে!**\n\n"
-                f"• মোট ইউজার: {len(all_users)}\n"
-                f"• সফলভাবে গেছে: {success_count} জন\n"
-                f"• ব্যর্থ/ব্লকড: {failed_count} জন",
-                chat_id=message.chat.id,
-                message_id=status_msg.message_id
-            )
-        else:
-            bot.reply_to(message, "❌ আপনি এই কমান্ড ব্যবহার করার অধিকারী নন।")
     except Exception as e:
-        print(f"Broadcast Error: {e}")
+        print(f"Message Handler Error: {e}")
 
-# ১. /start এবং চ্যানেল ভেরিফিকেশন
-@bot.message_handler(commands=['start'])
 def start_cmd(message):
     try:
         user_id = message.from_user.id
@@ -209,8 +223,6 @@ def verify_callback(call):
     except Exception as e:
         print(f"Verify Error: {e}")
 
-# ২. My Balance Button
-@bot.message_handler(func=lambda m: m.text == "💰 My Balance")
 def show_balance(message):
     try:
         if not check_join(message.from_user.id):
@@ -226,8 +238,6 @@ def show_balance(message):
     except Exception as e:
         print(f"Balance Error: {e}")
 
-# ৩. Withdraw Button & Logic
-@bot.message_handler(func=lambda m: m.text == "💳 Withdraw")
 def withdraw_menu(message):
     try:
         if not check_join(message.from_user.id):
@@ -310,12 +320,10 @@ def submit_withdraw(message, balance, nagad):
             parse_mode="Markdown"
         )
     except ValueError:
-        bot.send_message(message.chat.id, "❌ ভুল ইনপุต! শুধুমাত্র সংখ্যা লিখুন।")
+        bot.send_message(message.chat.id, "❌ ভুল ইনপুট! শুধুমাত্র সংখ্যা লিখুন।")
     except Exception as e:
         print(f"Submit Withdraw Error: {e}")
 
-# ৪. Gmail Sale Button & Logic
-@bot.message_handler(func=lambda m: m.text == "📥 Gmail Sale")
 def gmail_sale(message):
     try:
         if not check_join(message.from_user.id):
@@ -336,7 +344,7 @@ def receive_gmail(message):
     try:
         data = message.text.strip()
         if ":" in data and len(data.split(":")) >= 2:
-            conn = sqlite3.connect("bot_database.db", timeout=10)
+            conn = sqlite3.connect("bot_database.db", timeout=30)
             cursor = conn.cursor()
             cursor.execute("INSERT INTO gmail_stock (gmail_info) VALUES (?)", (data,))
             conn.commit()
@@ -350,8 +358,6 @@ def receive_gmail(message):
     except Exception as e:
         print(f"Receive Gmail Error: {e}")
 
-# ৫. Gmail Buy Button
-@bot.message_handler(func=lambda m: m.text == "🛒 Gmail Buy")
 def gmail_buy(message):
     try:
         if not check_join(message.from_user.id):
@@ -373,8 +379,6 @@ def gmail_buy(message):
     except Exception as e:
         print(f"Gmail Buy Error: {e}")
 
-# ৬. Help Button
-@bot.message_handler(func=lambda m: m.text == "🆘 Help")
 def help_menu(message):
     try:
         if not check_join(message.from_user.id):
@@ -392,13 +396,12 @@ def help_menu(message):
     except Exception as e:
         print(f"Help Menu Error: {e}")
 
-# ==================== BOT RUNNING (AUTO RESTART PROTECTION) ====================
+# ==================== INFINITE BULLET-PROOF RUNNING LOOP ====================
 if __name__ == "__main__":
-    print("Bot is running safely with anti-crash protection...")
+    print("Bot is running with bulletproof anti-stop protection...")
     while True:
         try:
             bot.infinity_polling(skip_pending=True, timeout=60, long_polling_timeout=60)
         except Exception as e:
-            print(f"Network or Polling Error occurred: {e}")
-            import time
-            time.sleep(5)  # ইন্টারনেট সমস্যা বা কোনো কারণে ডিসকানেক্ট হলে ৫ সেকেন্ড পর আবার অটো স্টার্ট হবে
+            print(f"Polling crashed with error: {e}. Restarting in 3 seconds...")
+            time.sleep(3)
